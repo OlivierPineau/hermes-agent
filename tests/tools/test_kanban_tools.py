@@ -721,6 +721,52 @@ def test_comment_rejects_caller_supplied_author(worker_env):
         conn.close()
 
 
+def test_create_unassigned_non_triage_rejected(worker_env):
+    """Non-triage creates still fail closed with the exact rejection string."""
+    from tools import kanban_tools as kt
+    out = kt._handle_create({
+        "title": "no executor",
+        "parents": [worker_env],
+    })
+    d = json.loads(out)
+    assert "assignee is required" in d["error"]
+    assert d.get("ok") is not True
+
+
+def test_create_unassigned_triage_allowed(worker_env):
+    """triage=true + no assignee creates an unassigned triage card (intake path)."""
+    from tools import kanban_tools as kt
+    out = kt._handle_create({
+        "title": "unassigned intake",
+        "body": "spec filed by product head",
+        "triage": True,
+        "parents": [worker_env],
+    })
+    d = json.loads(out)
+    assert d["ok"] is True
+    from hermes_cli import kanban_db as kb
+    from hermes_cli import kanban_db_connect as kbc
+    conn = kbc.connect()
+    try:
+        card = kb.get_task(conn, d["task_id"])
+        # DB normalizes unassigned to the sentinel string 'none'
+        assert (card.assignee or "none").lower() in ("none", "")
+    finally:
+        conn.close()
+
+
+@pytest.mark.parametrize("assignee", ["peer", ""])
+@pytest.mark.parametrize("triage_flag", [True, False])
+def test_create_assigned_paths_unchanged(worker_env, triage_flag, assignee):
+    """Assigned creates are untouched in both triage and non-triage modes."""
+    from tools import kanban_tools as kt
+    args = {"title": "assigned", "assignee": assignee or "peer", "parents": [worker_env]}
+    if triage_flag:
+        args["triage"] = True
+    d = json.loads(kt._handle_create(args))
+    assert d["ok"] is True
+
+
 def test_create_happy_path(worker_env):
     from tools import kanban_tools as kt
     out = kt._handle_create({

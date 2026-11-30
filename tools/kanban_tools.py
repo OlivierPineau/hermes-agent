@@ -1114,8 +1114,13 @@ def _handle_create(args: dict, **kw) -> str:
     _reject_delegated_child_mutation("kanban_create")
     title = _require_text(args, "title")
     assignee = args.get("assignee")
-    _check(assignee, "assignee is required — name the profile that should execute this "
-                     "task (the dispatcher will only spawn tasks with an assignee)")
+    # Triage intake may be filed unassigned (product-head files the spec; a router
+    # assigns later). Non-triage creates still require an executor (dispatcher
+    # contract): fail closed with the exact original rejection string.
+    triage = _parse_bool_arg(args, "triage")
+    if not triage:
+        _check(assignee, "assignee is required — name the profile that should execute this "
+                         "task (the dispatcher will only spawn tasks with an assignee)")
     # Workspace sharing is always explicit: omitted fields mean a fresh scratch workspace
     # even for a dispatcher-spawned creator (reusing the parent's path would let a child
     # mutate review evidence or race its checkout). Project identity is the one safe thing
